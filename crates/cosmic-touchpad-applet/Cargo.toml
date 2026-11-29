@@ -1,0 +1,10 @@
+[package]
+name = "cosmic-touchpad-applet"
+version = "0.1.0"
+edition = "2021"
+description = "One-click COSMIC top-panel touchpad toggle applet"
+
+[dependencies.libcosmic]
+git = "https://github.com/pop-os/libcosmic"
+default-features = false
+features = ["applet", "tokio"]

@@ -5,4 +5,5 @@ members = [
     "crates/cosmic-ime-daemon",
     "crates/cosmic-ime-applet",
     "crates/cosmic-ime-settings",
+    "crates/cosmic-touchpad-applet",
 ]
