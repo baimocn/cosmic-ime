@@ -1,0 +1,702 @@
+diff --git a/src/ui/classic/inputwindow.cpp b/src/ui/classic/inputwindow.cpp
+index 3f05155..13cbead 100644
+--- a/src/ui/classic/inputwindow.cpp
++++ b/src/ui/classic/inputwindow.cpp
+@@ -5,8 +5,18 @@
+  *
+  */
+ #include "inputwindow.h"
++#include "cosmicpalette.h"
+ #include <algorithm>
+ #include <cmath>
++#include <fcitx/candidateaction.h>
++
++namespace fcitx::classicui {
++namespace {
++constexpr int kExpandBtnWidth = 24;
++constexpr int kExpandedMaxCandidates = 21;
++} // namespace
++} // namespace fcitx::classicui
++#include <cmath>
+ #include <cstddef>
+ #include <cstdint>
+ #include <functional>
+@@ -385,59 +395,106 @@ std::pair<int, int> InputWindow::update(InputContext *inputContext) {
+                     {auxDown});
+ 
+     if (candidateList) {
+-        // Count non-placeholder candidates.
+-        int count = 0;
+-
+-        for (int i = 0, e = candidateList->size(); i < e; i++) {
+-            const auto &candidate = candidateList->candidate(i);
+-            if (candidate.isPlaceHolder()) {
+-                continue;
++        auto *bulk = candidateList->toBulk();
++        if (expandedGrid_ && bulk) {
++            std::vector<const CandidateWord *> bulkWords;
++            bulkWords.reserve(kExpandedMaxCandidates);
++            for (int i = 0; i < kExpandedMaxCandidates; ++i) {
++                try {
++                    const auto &cand = bulk->candidateFromAll(i);
++                    if (!cand.isPlaceHolder()) {
++                        bulkWords.push_back(&cand);
++                    }
++                } catch (const std::exception &) {
++                    break;
++                }
+             }
+-            count++;
+-        }
+-        resizeCandidates(count);
+-
+-        candidateIndex_ = -1;
+-        int localIndex = 0;
+-        for (int i = 0, e = candidateList->size(); i < e; i++) {
+-            const auto &candidate = candidateList->candidate(i);
+-            // Skip placeholder.
+-            if (candidate.isPlaceHolder()) {
+-                continue;
++            resizeCandidates(bulkWords.size());
++            candidateIndex_ = bulkWords.empty() ? -1 : 0;
++            for (size_t idx = 0; idx < bulkWords.size(); ++idx) {
++                const auto &candidate = *bulkWords[idx];
++                Text labelText(std::to_string(idx + 1) + " ");
++                setTextToMultilineLayout(inputContext,
++                                         candidateLayouts_[idx].label,
++                                         labelText, TextType::Label);
++                auto candidateText =
++                    instance->outputFilter(inputContext, candidate.text());
++                setTextToMultilineLayout(inputContext,
++                                         candidateLayouts_[idx].text,
++                                         candidateText, TextType::Regular);
++                auto realCommentText =
++                    instance->outputFilter(inputContext, candidate.comment());
++                candidateLayouts_[idx].isCloud =
++                    (realCommentText.toString() == "云");
++                Text commentText;
++                if (!realCommentText.empty()) {
++                    if (candidate.spaceBetweenComment()) {
++                        commentText = Text(" ");
++                    }
++                    commentText.append(realCommentText);
++                }
++                setTextToMultilineLayout(inputContext,
++                                         candidateLayouts_[idx].comment,
++                                         commentText, TextType::Comment);
+             }
+-
+-            if (i == candidateList->cursorIndex()) {
+-                candidateIndex_ = localIndex;
++        } else {
++            expandedGrid_ = false;
++            // Count non-placeholder candidates.
++            int count = 0;
++
++            for (int i = 0, e = candidateList->size(); i < e; i++) {
++                const auto &candidate = candidateList->candidate(i);
++                if (candidate.isPlaceHolder()) {
++                    continue;
++                }
++                count++;
+             }
++            resizeCandidates(count);
++
++            candidateIndex_ = -1;
++            int localIndex = 0;
++            for (int i = 0, e = candidateList->size(); i < e; i++) {
++                const auto &candidate = candidateList->candidate(i);
++                // Skip placeholder.
++                if (candidate.isPlaceHolder()) {
++                    continue;
++                }
++
++                if (i == candidateList->cursorIndex()) {
++                    candidateIndex_ = localIndex;
++                }
+ 
+-            Text labelText = candidate.hasCustomLabel()
+-                                 ? candidate.customLabel()
+-                                 : candidateList->label(i);
+-
+-            labelText = instance->outputFilter(inputContext, labelText);
+-            setTextToMultilineLayout(inputContext,
+-                                     candidateLayouts_[localIndex].label,
+-                                     labelText, TextType::Label);
+-            auto candidateText =
+-                instance->outputFilter(inputContext, candidate.text());
+-            setTextToMultilineLayout(inputContext,
+-                                     candidateLayouts_[localIndex].text,
+-                                     candidateText, TextType::Regular);
+-            auto realCommentText =
+-                instance->outputFilter(inputContext, candidate.comment());
+-            Text commentText;
+-            if (!realCommentText.empty()) {
+-                if (candidate.spaceBetweenComment()) {
+-                    // Still need some extra space before comment, let's just
+-                    // add a space and see.
+-                    commentText = Text(" ");
++                Text labelText = candidate.hasCustomLabel()
++                                     ? candidate.customLabel()
++                                     : candidateList->label(i);
++
++                labelText = instance->outputFilter(inputContext, labelText);
++                setTextToMultilineLayout(inputContext,
++                                         candidateLayouts_[localIndex].label,
++                                         labelText, TextType::Label);
++                auto candidateText =
++                    instance->outputFilter(inputContext, candidate.text());
++                setTextToMultilineLayout(inputContext,
++                                         candidateLayouts_[localIndex].text,
++                                         candidateText, TextType::Regular);
++                auto realCommentText =
++                    instance->outputFilter(inputContext, candidate.comment());
++                candidateLayouts_[localIndex].isCloud =
++                    (realCommentText.toString() == "云");
++                Text commentText;
++                if (!realCommentText.empty()) {
++                    if (candidate.spaceBetweenComment()) {
++                        // Still need some extra space before comment, let's just
++                        // add a space and see.
++                        commentText = Text(" ");
++                    }
++                    commentText.append(realCommentText);
+                 }
+-                commentText.append(realCommentText);
++                setTextToMultilineLayout(inputContext,
++                                         candidateLayouts_[localIndex].comment,
++                                         commentText, TextType::Comment);
++                localIndex++;
+             }
+-            setTextToMultilineLayout(inputContext,
+-                                     candidateLayouts_[localIndex].comment,
+-                                     commentText, TextType::Comment);
+-            localIndex++;
+         }
+ 
+         layoutHint_ = candidateList->layoutHint();
+@@ -448,11 +505,14 @@ std::pair<int, int> InputWindow::update(InputContext *inputContext) {
+             hasPrev_ = false;
+             hasNext_ = false;
+         }
++        canExpand_ = (bulk != nullptr) && (hasNext_ || expandedGrid_);
+     } else {
+         nCandidates_ = 0;
+         candidateIndex_ = -1;
+         hasPrev_ = false;
+         hasNext_ = false;
++        expandedGrid_ = false;
++        canExpand_ = false;
+     }
+ 
+     visible_ = nCandidates_ ||
+@@ -514,13 +574,62 @@ std::pair<unsigned int, unsigned int> InputWindow::sizeHint() {
+     return {width, height};
+ }
+ 
++namespace {
++
++void roundedRectPath(cairo_t *cr, double x, double y, double w, double h,
++                     double r) {
++    if (w <= 0 || h <= 0) {
++        return;
++    }
++    r = std::min(r, std::min(w, h) * 0.5);
++    constexpr double kPi = 3.14159265358979323846;
++    cairo_new_sub_path(cr);
++    cairo_arc(cr, x + w - r, y + r, r, -kPi / 2.0, 0.0);
++    cairo_arc(cr, x + w - r, y + h - r, r, 0.0, kPi / 2.0);
++    cairo_arc(cr, x + r, y + h - r, r, kPi / 2.0, kPi);
++    cairo_arc(cr, x + r, y + r, r, kPi, 3.0 * kPi / 2.0);
++    cairo_close_path(cr);
++}
++
++void drawChevron(cairo_t *cr, double cx, double cy, double size, bool up) {
++    const double halfW = size * 0.5;
++    const double halfH = size * 0.28;
++    cairo_new_path(cr);
++    if (up) {
++        cairo_move_to(cr, cx - halfW, cy + halfH);
++        cairo_line_to(cr, cx, cy - halfH);
++        cairo_line_to(cr, cx + halfW, cy + halfH);
++    } else {
++        cairo_move_to(cr, cx - halfW, cy - halfH);
++        cairo_line_to(cr, cx, cy + halfH);
++        cairo_line_to(cr, cx + halfW, cy - halfH);
++    }
++    cairo_set_line_width(cr, 1.7);
++    cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
++    cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
++    cairo_stroke(cr);
++}
++
++} // namespace
++
+ void InputWindow::paint(cairo_t *cr, double width, double height) {
+     auto &theme = parent_->theme();
++    const auto &pal = currentCosmicPalette();
+     cairo_set_operator(cr, CAIRO_OPERATOR_CLEAR);
+     cairo_paint(cr);
+     cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
+-    theme.paint(cr, *theme.inputPanel->background, 0, 0, width, height,
+-                /*alpha=*/1.0);
++
++    // Draw modern minimalist COSMIC vector card background.
++    cairo_save(cr);
++    roundedRectPath(cr, 0.5, 0.5, width - 1.0, height - 1.0, 12.0);
++    cairo_set_source_rgba(cr, pal.bg.r, pal.bg.g, pal.bg.b, pal.bg.a);
++    cairo_fill_preserve(cr);
++    cairo_set_source_rgba(cr, pal.border.r, pal.border.g, pal.border.b,
++                          pal.border.a);
++    cairo_set_line_width(cr, 1.0);
++    cairo_stroke(cr);
++    cairo_restore(cr);
++
+     const auto &margin = *theme.inputPanel->contentMargin;
+     const auto &textMargin = *theme.inputPanel->textMargin;
+     cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
+@@ -537,7 +646,9 @@ void InputWindow::paint(cairo_t *cr, double width, double height) {
+     fontHeight = PANGO_PIXELS(fontHeight);
+ 
+     // Use yoga-based positioning for upper layout
+-    if (pango_layout_get_character_count(upperLayout_.get())) {
++    const bool hasUpper =
++        pango_layout_get_character_count(upperLayout_.get()) > 0;
++    if (hasUpper) {
+         float upperLeft = absolute<YGNodeLayoutGetLeft>(upperTextNode_);
+         float upperTop = absolute<YGNodeLayoutGetTop>(upperTextNode_);
+ 
+@@ -549,10 +660,26 @@ void InputWindow::paint(cairo_t *cr, double width, double height) {
+                                         nullptr);
+ 
+             cairo_save(cr);
+-            cairo_set_line_width(cr, 2);
++            cairo_set_source_rgba(cr, pal.accent.r, pal.accent.g, pal.accent.b,
++                                  0.95);
++            cairo_set_line_width(cr, 1.8);
+             auto offsetX = pango_units_to_double(pos.x);
+-            cairo_move_to(cr, upperLeft + offsetX + 1, upperTop);
+-            cairo_line_to(cr, upperLeft + offsetX + 1, upperTop + fontHeight);
++            cairo_move_to(cr, upperLeft + offsetX + 1, upperTop + 1);
++            cairo_line_to(cr, upperLeft + offsetX + 1,
++                          upperTop + fontHeight - 1);
++            cairo_stroke(cr);
++            cairo_restore(cr);
++        }
++
++        if (nCandidates_ > 0) {
++            float divY = absolute<YGNodeLayoutGetTop>(upperNode_) +
++                         YGNodeLayoutGetHeight(upperNode_.get());
++            cairo_save(cr);
++            cairo_set_source_rgba(cr, pal.divider.r, pal.divider.g,
++                                  pal.divider.b, pal.divider.a);
++            cairo_set_line_width(cr, 1.0);
++            cairo_move_to(cr, 10.0, divY + 0.5);
++            cairo_line_to(cr, width - 10.0, divY + 0.5);
+             cairo_stroke(cr);
+             cairo_restore(cr);
+         }
+@@ -610,18 +737,27 @@ void InputWindow::paint(cairo_t *cr, double width, double height) {
+ 
+         const int highlightIndex = highlight();
+         bool highlight = false;
++        const double pillX = candidateLeft - *highlightMargin.marginLeft;
++        const double pillY = candidateTop - *highlightMargin.marginTop;
++        const double pillW = highlightWidth + *highlightMargin.marginLeft +
++                             *highlightMargin.marginRight;
++        const double pillH = candidateHeight + *highlightMargin.marginTop +
++                             *highlightMargin.marginBottom;
+         if (highlightIndex >= 0 && i == static_cast<size_t>(highlightIndex)) {
+             cairo_save(cr);
+-            theme.paint(cr, *theme.inputPanel->highlight,
+-                        candidateLeft - *highlightMargin.marginLeft,
+-                        candidateTop - *highlightMargin.marginTop,
+-                        highlightWidth + *highlightMargin.marginLeft +
+-                            *highlightMargin.marginRight,
+-                        candidateHeight + *highlightMargin.marginTop +
+-                            *highlightMargin.marginBottom,
+-                        /*alpha=*/1.0);
++            roundedRectPath(cr, pillX, pillY, pillW, pillH, 7.0);
++            cairo_set_source_rgba(cr, pal.accent.r, pal.accent.g, pal.accent.b,
++                                  pal.accent.a);
++            cairo_fill(cr);
+             cairo_restore(cr);
+             highlight = true;
++        } else if (hoverIndex_ >= 0 && i == static_cast<size_t>(hoverIndex_)) {
++            cairo_save(cr);
++            roundedRectPath(cr, pillX, pillY, pillW, pillH, 7.0);
++            cairo_set_source_rgba(cr, pal.hover.r, pal.hover.g, pal.hover.b,
++                                  pal.hover.a);
++            cairo_fill(cr);
++            cairo_restore(cr);
+         }
+ 
+         Rect candidateRegion;
+@@ -646,6 +782,17 @@ void InputWindow::paint(cairo_t *cr, double width, double height) {
+             candidateLayouts_[i].text.render(cr, textLeft, textTop, highlight);
+         }
+         if (candidateLayouts_[i].comment.characterCount()) {
++            if (candidateLayouts_[i].isCloud && !highlight) {
++                const double cw = candidateLayouts_[i].comment.width();
++                const double ch = candidateLayouts_[i].comment.fontHeight();
++                cairo_save(cr);
++                roundedRectPath(cr, commentLeft + 2.0, commentTop - 1.0,
++                                std::max(0.0, cw - 1.0), ch + 2.0, 4.0);
++                cairo_set_source_rgba(cr, pal.cloudPill.r, pal.cloudPill.g,
++                                      pal.cloudPill.b, pal.cloudPill.a);
++                cairo_fill(cr);
++                cairo_restore(cr);
++            }
+             candidateLayouts_[i].comment.render(cr, commentLeft, commentTop,
+                                                 highlight);
+         }
+@@ -654,16 +801,21 @@ void InputWindow::paint(cairo_t *cr, double width, double height) {
+ 
+     prevRegion_ = Rect();
+     nextRegion_ = Rect();
+-    if (nCandidates_ && (hasPrev_ || hasNext_)) {
++    expandRegion_ = Rect();
++    if (nCandidates_ && (hasPrev_ || hasNext_ || canExpand_)) {
+         const auto &prev = theme.loadAction(*theme.inputPanel->prev);
+         const auto &next = theme.loadAction(*theme.inputPanel->next);
+-        if (prev.valid() && next.valid()) {
++        int btnX = static_cast<int>(absolute<YGNodeLayoutGetLeft>(buttonNode_));
++        int btnY = static_cast<int>(absolute<YGNodeLayoutGetTop>(buttonNode_));
++        int btnH = static_cast<int>(YGNodeLayoutGetHeight(buttonNode_.get()));
++        if (!expandedGrid_ && (hasPrev_ || hasNext_) && prev.valid() &&
++            next.valid()) {
+             cairo_save(cr);
+             int prevY = 0;
+             int nextY = 0;
+             switch (*theme.inputPanel->buttonAlignment) {
+             case PageButtonAlignment::Top:
+-                prevY = nextY = absolute<YGNodeLayoutGetTop>(buttonNode_);
++                prevY = nextY = btnY;
+                 break;
+             case PageButtonAlignment::FirstCandidate:
+                 prevY = candidateRegions_.front().top() +
+@@ -674,14 +826,8 @@ void InputWindow::paint(cairo_t *cr, double width, double height) {
+                          2.0);
+                 break;
+             case PageButtonAlignment::Center:
+-                prevY = absolute<YGNodeLayoutGetTop>(buttonNode_) +
+-                        ((YGNodeLayoutGetHeight(buttonNode_.get()) -
+-                          prev.height()) /
+-                         2.0);
+-                nextY = absolute<YGNodeLayoutGetTop>(buttonNode_) +
+-                        ((YGNodeLayoutGetHeight(buttonNode_.get()) -
+-                          next.height()) /
+-                         2.0);
++                prevY = btnY + ((btnH - prev.height()) / 2.0);
++                nextY = btnY + ((btnH - next.height()) / 2.0);
+                 break;
+             case PageButtonAlignment::LastCandidate:
+                 prevY =
+@@ -693,17 +839,11 @@ void InputWindow::paint(cairo_t *cr, double width, double height) {
+                 break;
+             case PageButtonAlignment::Bottom:
+             default:
+-                prevY = absolute<YGNodeLayoutGetTop>(buttonNode_) +
+-                        YGNodeLayoutGetHeight(buttonNode_.get()) -
+-                        prev.height();
+-                nextY = absolute<YGNodeLayoutGetTop>(buttonNode_) +
+-                        YGNodeLayoutGetHeight(buttonNode_.get()) -
+-                        next.height();
++                prevY = btnY + btnH - prev.height();
++                nextY = btnY + btnH - next.height();
+                 break;
+             }
+-            nextRegion_.setPosition(absolute<YGNodeLayoutGetLeft>(buttonNode_) +
+-                                        prev.width(),
+-                                    nextY);
++            nextRegion_.setPosition(btnX + prev.width(), nextY);
+             nextRegion_.setSize(next.width(), next.height());
+             cairo_translate(cr, nextRegion_.left(), nextRegion_.top());
+ 
+@@ -717,8 +857,7 @@ void InputWindow::paint(cairo_t *cr, double width, double height) {
+             theme.paint(cr, *theme.inputPanel->next, alpha);
+             cairo_restore(cr);
+             cairo_save(cr);
+-            prevRegion_.setPosition(absolute<YGNodeLayoutGetLeft>(buttonNode_),
+-                                    prevY);
++            prevRegion_.setPosition(btnX, prevY);
+             prevRegion_.setSize(prev.width(), prev.height());
+             cairo_translate(cr, prevRegion_.left(), prevRegion_.top());
+             shrink(prevRegion_, *theme.inputPanel->prev->clickMargin);
+@@ -730,6 +869,33 @@ void InputWindow::paint(cairo_t *cr, double width, double height) {
+             }
+             theme.paint(cr, *theme.inputPanel->prev, alpha);
+             cairo_restore(cr);
++            btnX += prev.width() + next.width();
++        }
++
++        if (canExpand_) {
++            const int cy =
++                candidateRegions_.empty()
++                    ? (btnY + btnH / 2)
++                    : (candidateRegions_.front().top() +
++                       candidateRegions_.front().height() / 2);
++            expandRegion_.setPosition(btnX + 2, cy - 11);
++            expandRegion_.setSize(kExpandBtnWidth - 4, 22);
++            cairo_save(cr);
++            if (expandHovered_ || expandedGrid_) {
++                roundedRectPath(cr, expandRegion_.left(), expandRegion_.top(),
++                                expandRegion_.width(), expandRegion_.height(),
++                                6.0);
++                cairo_set_source_rgba(cr, pal.hover.r, pal.hover.g, pal.hover.b,
++                                      pal.hover.a * 1.4);
++                cairo_fill(cr);
++            }
++            cairo_set_source_rgba(cr, pal.chevron.r, pal.chevron.g,
++                                  pal.chevron.b, pal.chevron.a);
++            drawChevron(cr,
++                        expandRegion_.left() + expandRegion_.width() * 0.5,
++                        expandRegion_.top() + expandRegion_.height() * 0.5, 8.0,
++                        expandedGrid_);
++            cairo_restore(cr);
+         }
+     }
+ 
+@@ -747,26 +913,85 @@ void InputWindow::click(int x, int y) {
+     if (!candidateList) {
+         return;
+     }
+-    if (auto *pageable = candidateList->toPageable()) {
+-        if (pageable->hasPrev() && prevRegion_.contains(x, y)) {
+-            pageable->prev();
+-            inputContext->updateUserInterface(
+-                UserInterfaceComponent::InputPanel);
+-            return;
++    if (canExpand_ && expandRegion_.contains(x, y)) {
++        expandedGrid_ = !expandedGrid_;
++        inputContext->updateUserInterface(UserInterfaceComponent::InputPanel);
++        return;
++    }
++    if (!expandedGrid_) {
++        if (auto *pageable = candidateList->toPageable()) {
++            if (pageable->hasPrev() && prevRegion_.contains(x, y)) {
++                pageable->prev();
++                inputContext->updateUserInterface(
++                    UserInterfaceComponent::InputPanel);
++                return;
++            }
++            if (pageable->hasNext() && nextRegion_.contains(x, y)) {
++                pageable->next();
++                inputContext->updateUserInterface(
++                    UserInterfaceComponent::InputPanel);
++                return;
++            }
+         }
+-        if (pageable->hasNext() && nextRegion_.contains(x, y)) {
+-            pageable->next();
+-            inputContext->updateUserInterface(
+-                UserInterfaceComponent::InputPanel);
+-            return;
++    }
++    for (size_t idx = 0, e = candidateRegions_.size(); idx < e; idx++) {
++        if (candidateRegions_[idx].contains(x, y)) {
++            if (expandedGrid_) {
++                if (auto *bulk = candidateList->toBulk()) {
++                    expandedGrid_ = false;
++                    try {
++                        bulk->candidateFromAll(static_cast<int>(idx))
++                            .select(inputContext);
++                    } catch (const std::exception &) {
++                    }
++                }
++            } else {
++                const auto *candidate =
++                    nthCandidateIgnorePlaceholder(*candidateList, idx);
++                if (candidate) {
++                    candidate->select(inputContext);
++                }
++            }
++            break;
+         }
+     }
++}
++
++void InputWindow::rightClick(int x, int y) {
++    auto *inputContext = inputContext_.get();
++    if (!inputContext) {
++        return;
++    }
++    const auto candidateList = inputContext->inputPanel().candidateList();
++    if (!candidateList) {
++        return;
++    }
++    auto *actionable = candidateList->toActionable();
++    if (!actionable) {
++        return;
++    }
+     for (size_t idx = 0, e = candidateRegions_.size(); idx < e; idx++) {
+         if (candidateRegions_[idx].contains(x, y)) {
+-            const auto *candidate =
+-                nthCandidateIgnorePlaceholder(*candidateList, idx);
+-            if (candidate) {
+-                candidate->select(inputContext);
++            const CandidateWord *candidate = nullptr;
++            if (expandedGrid_) {
++                if (auto *bulk = candidateList->toBulk()) {
++                    try {
++                        candidate =
++                            &bulk->candidateFromAll(static_cast<int>(idx));
++                    } catch (const std::exception &) {
++                        candidate = nullptr;
++                    }
++                }
++            } else {
++                candidate = nthCandidateIgnorePlaceholder(*candidateList, idx);
++            }
++            if (candidate && actionable->hasAction(*candidate)) {
++                auto actions = actionable->candidateActions(*candidate);
++                if (!actions.empty()) {
++                    actionable->triggerAction(*candidate, actions.front().id());
++                    inputContext->updateUserInterface(
++                        UserInterfaceComponent::InputPanel);
++                }
+             }
+             break;
+         }
+@@ -825,17 +1050,23 @@ bool InputWindow::hover(int x, int y) {
+ 
+     bool prevHovered = false;
+     bool nextHovered = false;
++    bool expandHovered = false;
+     auto oldHighlight = highlight();
++    int oldHoverIndex = hoverIndex_;
+     hoverIndex_ = -1;
+ 
+-    prevHovered = prevRegion_.contains(x, y);
+-    if (!prevHovered) {
+-        nextHovered = nextRegion_.contains(x, y);
+-        if (!nextHovered) {
+-            for (int idx = 0, e = candidateRegions_.size(); idx < e; idx++) {
+-                if (candidateRegions_[idx].contains(x, y)) {
+-                    hoverIndex_ = idx;
+-                    break;
++    expandHovered = canExpand_ && expandRegion_.contains(x, y);
++    if (!expandHovered) {
++        prevHovered = prevRegion_.contains(x, y);
++        if (!prevHovered) {
++            nextHovered = nextRegion_.contains(x, y);
++            if (!nextHovered) {
++                for (int idx = 0, e = candidateRegions_.size(); idx < e;
++                     idx++) {
++                    if (candidateRegions_[idx].contains(x, y)) {
++                        hoverIndex_ = idx;
++                        break;
++                    }
+                 }
+             }
+         }
+@@ -847,6 +1078,10 @@ bool InputWindow::hover(int x, int y) {
+     needRepaint = needRepaint || nextHovered_ != nextHovered;
+     nextHovered_ = nextHovered;
+ 
++    needRepaint = needRepaint || expandHovered_ != expandHovered;
++    expandHovered_ = expandHovered;
++
++    needRepaint = needRepaint || oldHoverIndex != hoverIndex_;
+     needRepaint = needRepaint || oldHighlight != highlight();
+     return needRepaint;
+ }
+@@ -943,11 +1178,20 @@ void InputWindow::updateYogaLayout() {
+         }
+ 
+         YGNodeStyleSetFlexDirection(lowerNode_.get(),
+-                                    vertical ? YGFlexDirectionColumn
+-                                             : YGFlexDirectionRow);
++                                    (vertical && !expandedGrid_)
++                                        ? YGFlexDirectionColumn
++                                        : YGFlexDirectionRow);
+         YGNodeStyleSetFlexDirection(candidatesNode_.get(),
+-                                    vertical ? YGFlexDirectionColumn
+-                                             : YGFlexDirectionRow);
++                                    (vertical && !expandedGrid_)
++                                        ? YGFlexDirectionColumn
++                                        : YGFlexDirectionRow);
++        if (expandedGrid_) {
++            YGNodeStyleSetFlexWrap(candidatesNode_.get(), YGWrapWrap);
++            YGNodeStyleSetMaxWidth(candidatesNode_.get(), 560.0f);
++        } else {
++            YGNodeStyleSetFlexWrap(candidatesNode_.get(), YGWrapNoWrap);
++            YGNodeStyleSetMaxWidth(candidatesNode_.get(), YGUndefined);
++        }
+ 
+         // Configure individual candidate nodes
+         for (size_t i = 0; i < nCandidates_; i++) {
+@@ -1014,14 +1258,21 @@ void InputWindow::updateYogaLayout() {
+         }
+     }
+     YGNodeStyleSetDisplay(buttonNode_.get(), YGDisplayNone);
+-    // Add prev/next button widths if needed
+-    if (nCandidates_ && (hasPrev_ || hasNext_)) {
++    // Add prev/next/expand button widths if needed
++    if (nCandidates_ && (hasPrev_ || hasNext_ || canExpand_)) {
+         const auto &prev = theme.loadAction(*theme.inputPanel->prev);
+         const auto &next = theme.loadAction(*theme.inputPanel->next);
+-        if (prev.valid() && next.valid()) {
+-
++        int totalBtnWidth = 0;
++        if (!expandedGrid_ && (hasPrev_ || hasNext_) && prev.valid() &&
++            next.valid()) {
++            totalBtnWidth += prev.width() + next.width();
++        }
++        if (canExpand_) {
++            totalBtnWidth += kExpandBtnWidth;
++        }
++        if (totalBtnWidth > 0) {
+             YGNodeStyleSetDisplay(buttonNode_.get(), YGDisplayFlex);
+-            YGNodeStyleSetWidth(buttonNode_.get(), prev.width() + next.width());
++            YGNodeStyleSetWidth(buttonNode_.get(), totalBtnWidth);
+         }
+     }
+ 
+diff --git a/src/ui/classic/inputwindow.h b/src/ui/classic/inputwindow.h
+index 8b5610d..8b34fc8 100644
+--- a/src/ui/classic/inputwindow.h
++++ b/src/ui/classic/inputwindow.h
+@@ -105,6 +105,7 @@ public:
+     bool visible() const { return visible_; }
+     bool hover(int x, int y);
+     void click(int x, int y);
++    void rightClick(int x, int y);
+     void wheel(bool up);
+ 
+ protected:
+@@ -142,6 +143,7 @@ protected:
+         MultilineLayout label;
+         MultilineLayout text;
+         MultilineLayout comment;
++        bool isCloud = false;
+     };
+     std::vector<CandidateLayout> candidateLayouts_;
+     std::vector<Rect> candidateRegions_;
+@@ -153,8 +155,12 @@ protected:
+     bool hasNext_ = false;
+     Rect prevRegion_;
+     Rect nextRegion_;
++    Rect expandRegion_;
+     bool prevHovered_ = false;
+     bool nextHovered_ = false;
++    bool expandHovered_ = false;
++    bool expandedGrid_ = false;
++    bool canExpand_ = false;
+     int candidateIndex_ = -1;
+     CandidateLayoutHint layoutHint_ = CandidateLayoutHint::NotSet;
+     int hoverIndex_ = -1;
+diff --git a/src/ui/classic/waylandinputwindow.cpp b/src/ui/classic/waylandinputwindow.cpp
+index a832979..193f10b 100644
+--- a/src/ui/classic/waylandinputwindow.cpp
++++ b/src/ui/classic/waylandinputwindow.cpp
+@@ -50,6 +50,9 @@ WaylandInputWindow::WaylandInputWindow(WaylandUI *ui)
+                                     uint32_t state) {
+         if (state == WL_POINTER_BUTTON_STATE_PRESSED && button == BTN_LEFT) {
+             click(x, y);
++        } else if (state == WL_POINTER_BUTTON_STATE_PRESSED &&
++                   button == BTN_RIGHT) {
++            rightClick(x, y);
+         }
+     });
+     window_->hover().connect([this](int x, int y) {
