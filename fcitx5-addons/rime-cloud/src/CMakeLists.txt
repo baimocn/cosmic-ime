@@ -1,4 +1,5 @@
 find_package(CURL REQUIRED)
+find_package(SQLite3 REQUIRED)
 
 set(RIME_SOURCES
     rimestate.cpp
@@ -17,6 +18,7 @@ set(RIME_LINK_LIBRARIES
     Fcitx5::Module::Notifications
     Pthread::Pthread
     CURL::libcurl
+    SQLite::SQLite3
 )
 
 find_package(Fcitx5ModuleDBus QUIET)

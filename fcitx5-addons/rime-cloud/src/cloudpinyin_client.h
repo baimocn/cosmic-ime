@@ -13,6 +13,7 @@
 #include <list>
 #include <mutex>
 #include <optional>
+#include <sqlite3.h>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -62,11 +63,18 @@ private:
     static std::vector<std::string> parseBaiduResponse(const std::string &body);
 
     void workerLoop();
+    void initSqlite();
+    std::optional<std::vector<std::string>> loadFromSqlite(const std::string &key);
+    void saveToSqlite(const std::string &key,
+                      const std::vector<std::string> &candidates);
     void putCache(const std::string &key,
                   const std::vector<std::string> &candidates);
 
-    static constexpr size_t kMaxCacheEntries = 2048;
+    static constexpr size_t kMaxCacheEntries = 4096;
     static constexpr auto kDebounceMs = std::chrono::milliseconds(75);
+
+    sqlite3 *db_ = nullptr;
+    std::mutex dbMutex_;
 
     std::mutex cacheMutex_;
     std::list<std::pair<std::string, std::vector<std::string>>> lruList_;

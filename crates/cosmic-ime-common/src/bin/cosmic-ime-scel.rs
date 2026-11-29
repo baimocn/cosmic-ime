@@ -1,6 +1,8 @@
+use cosmic_ime_common::git_sync;
 use cosmic_ime_common::scel::{
     default_rime_dir, import_scel_file, sanitize_dict_id, sync_merged_dict_index,
 };
+use cosmic_ime_common::settings_store;
 use std::env;
 use std::fs;
 use std::path::PathBuf;
@@ -128,6 +130,19 @@ fn main() -> ExitCode {
                 trigger_rime_deploy();
             }
             ExitCode::SUCCESS
+        }
+        "sync-git" => {
+            let s = settings_store::load_settings();
+            match git_sync::sync_now(&s.git_remote_url) {
+                Ok(msg) => {
+                    println!("{}", msg);
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    eprintln!("Git 同步失败: {}", e);
+                    ExitCode::FAILURE
+                }
+            }
         }
         _ => {
             print_usage();

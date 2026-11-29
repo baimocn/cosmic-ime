@@ -7,7 +7,11 @@
 
 #include <cctype>
 #include <cstdint>
+#include <cstdlib>
+#include <ctime>
 #include <curl/curl.h>
+#include <filesystem>
+#include <sstream>
 #include <utility>
 
 namespace fcitx::rime {
@@ -153,6 +157,7 @@ std::string urlEncodeAscii(const std::string &input) {
 
 CloudPinyinClient::CloudPinyinClient() {
     curl_global_init(CURL_GLOBAL_DEFAULT);
+    initSqlite();
     worker_ = std::thread([this]() { workerLoop(); });
 }
 
@@ -165,6 +170,130 @@ CloudPinyinClient::~CloudPinyinClient() {
     if (worker_.joinable()) {
         worker_.join();
     }
+    std::lock_guard<std::mutex> dbLock(dbMutex_);
+    if (db_) {
+        sqlite3_close(db_);
+        db_ = nullptr;
+    }
+}
+
+void CloudPinyinClient::initSqlite() {
+    const char *xdg = std::getenv("XDG_DATA_HOME");
+    std::filesystem::path dir;
+    if (xdg && xdg[0]) {
+        dir = std::filesystem::path(xdg) / "cosmic-ime";
+    } else if (const char *home = std::getenv("HOME"); home && home[0]) {
+        dir = std::filesystem::path(home) / ".local/share/cosmic-ime";
+    } else {
+        return;
+    }
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    const std::string dbPath = (dir / "cloud_cache.db").string();
+
+    std::lock_guard<std::mutex> dbLock(dbMutex_);
+    if (sqlite3_open(dbPath.c_str(), &db_) != SQLITE_OK) {
+        if (db_) {
+            sqlite3_close(db_);
+            db_ = nullptr;
+        }
+        return;
+    }
+    sqlite3_exec(db_,
+                 "PRAGMA journal_mode=WAL;"
+                 "CREATE TABLE IF NOT EXISTS cloud_cache ("
+                 "  key TEXT PRIMARY KEY,"
+                 "  candidates TEXT NOT NULL,"
+                 "  updated_at INTEGER NOT NULL"
+                 ");",
+                 nullptr, nullptr, nullptr);
+
+    // Warm-load most recent 1024 entries into memory LRU.
+    sqlite3_stmt *stmt = nullptr;
+    if (sqlite3_prepare_v2(
+            db_,
+            "SELECT key, candidates FROM cloud_cache ORDER BY updated_at DESC LIMIT 1024;",
+            -1, &stmt, nullptr) == SQLITE_OK) {
+        while (sqlite3_step(stmt) == SQLITE_ROW) {
+            const char *k = reinterpret_cast<const char *>(sqlite3_column_text(stmt, 0));
+            const char *v = reinterpret_cast<const char *>(sqlite3_column_text(stmt, 1));
+            if (!k || !v) {
+                continue;
+            }
+            std::vector<std::string> cands;
+            std::istringstream iss(v);
+            std::string item;
+            while (std::getline(iss, item, '\t')) {
+                if (!item.empty()) {
+                    cands.push_back(std::move(item));
+                }
+            }
+            if (!cands.empty()) {
+                putCache(k, cands);
+            }
+        }
+        sqlite3_finalize(stmt);
+    }
+}
+
+std::optional<std::vector<std::string>>
+CloudPinyinClient::loadFromSqlite(const std::string &key) {
+    std::lock_guard<std::mutex> dbLock(dbMutex_);
+    if (!db_) {
+        return std::nullopt;
+    }
+    sqlite3_stmt *stmt = nullptr;
+    if (sqlite3_prepare_v2(db_, "SELECT candidates FROM cloud_cache WHERE key = ?;",
+                           -1, &stmt, nullptr) != SQLITE_OK) {
+        return std::nullopt;
+    }
+    sqlite3_bind_text(stmt, 1, key.c_str(), -1, SQLITE_TRANSIENT);
+    std::optional<std::vector<std::string>> out;
+    if (sqlite3_step(stmt) == SQLITE_ROW) {
+        if (const char *v =
+                reinterpret_cast<const char *>(sqlite3_column_text(stmt, 0))) {
+            std::vector<std::string> cands;
+            std::istringstream iss(v);
+            std::string item;
+            while (std::getline(iss, item, '\t')) {
+                if (!item.empty()) {
+                    cands.push_back(std::move(item));
+                }
+            }
+            if (!cands.empty()) {
+                out = std::move(cands);
+            }
+        }
+    }
+    sqlite3_finalize(stmt);
+    return out;
+}
+
+void CloudPinyinClient::saveToSqlite(
+    const std::string &key, const std::vector<std::string> &candidates) {
+    std::lock_guard<std::mutex> dbLock(dbMutex_);
+    if (!db_ || candidates.empty()) {
+        return;
+    }
+    std::string joined;
+    for (size_t i = 0; i < candidates.size(); ++i) {
+        if (i > 0) {
+            joined.push_back('\t');
+        }
+        joined += candidates[i];
+    }
+    sqlite3_stmt *stmt = nullptr;
+    if (sqlite3_prepare_v2(
+            db_,
+            "INSERT OR REPLACE INTO cloud_cache (key, candidates, updated_at) VALUES (?, ?, ?);",
+            -1, &stmt, nullptr) != SQLITE_OK) {
+        return;
+    }
+    sqlite3_bind_text(stmt, 1, key.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(stmt, 2, joined.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_int64(stmt, 3, static_cast<sqlite3_int64>(std::time(nullptr)));
+    sqlite3_step(stmt);
+    sqlite3_finalize(stmt);
 }
 
 std::string CloudPinyinClient::cacheKey(CloudPinyinProvider provider,
@@ -257,10 +386,22 @@ void CloudPinyinClient::workerLoop() {
         std::vector<std::string> candidates;
         if (auto cached = getCached(req.provider, req.pinyin)) {
             candidates = std::move(*cached);
+        } else if (auto diskCached = loadFromSqlite(key)) {
+            candidates = std::move(*diskCached);
+            putCache(key, candidates);
         } else {
             candidates = queryNetwork(req.provider, req.pinyin);
+            if (candidates.empty()) {
+                // Multi-provider automatic fallback.
+                const auto fallback =
+                    (req.provider == CloudPinyinProvider::Google)
+                        ? CloudPinyinProvider::Baidu
+                        : CloudPinyinProvider::Google;
+                candidates = queryNetwork(fallback, req.pinyin);
+            }
             if (!candidates.empty()) {
                 putCache(key, candidates);
+                saveToSqlite(key, candidates);
             }
         }
 

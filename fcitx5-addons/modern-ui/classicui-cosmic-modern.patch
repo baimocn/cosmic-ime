@@ -1,5 +1,5 @@
 diff --git a/src/ui/classic/inputwindow.cpp b/src/ui/classic/inputwindow.cpp
-index 3f05155..13cbead 100644
+index 3f05155..0d46be9 100644
 --- a/src/ui/classic/inputwindow.cpp
 +++ b/src/ui/classic/inputwindow.cpp
 @@ -5,8 +5,18 @@
@@ -457,7 +457,7 @@ index 3f05155..13cbead 100644
          }
      }
  
-@@ -747,26 +913,85 @@ void InputWindow::click(int x, int y) {
+@@ -747,26 +913,129 @@ void InputWindow::click(int x, int y) {
      if (!candidateList) {
          return;
      }
@@ -555,10 +555,54 @@ index 3f05155..13cbead 100644
 +                    inputContext->updateUserInterface(
 +                        UserInterfaceComponent::InputPanel);
 +                }
++            }
++            break;
++        }
++    }
++}
++
++void InputWindow::middleClick(int x, int y) {
++    auto *inputContext = inputContext_.get();
++    if (!inputContext) {
++        return;
++    }
++    const auto candidateList = inputContext->inputPanel().candidateList();
++    if (!candidateList) {
++        return;
++    }
++    auto *actionable = candidateList->toActionable();
++    if (!actionable) {
++        return;
++    }
++    for (size_t idx = 0, e = candidateRegions_.size(); idx < e; idx++) {
++        if (candidateRegions_[idx].contains(x, y)) {
++            const CandidateWord *candidate = nullptr;
++            if (expandedGrid_) {
++                if (auto *bulk = candidateList->toBulk()) {
++                    try {
++                        candidate =
++                            &bulk->candidateFromAll(static_cast<int>(idx));
++                    } catch (const std::exception &) {
++                        candidate = nullptr;
++                    }
++                }
++            } else {
++                candidate = nthCandidateIgnorePlaceholder(*candidateList, idx);
++            }
++            if (candidate && actionable->hasAction(*candidate)) {
++                auto actions = actionable->candidateActions(*candidate);
++                for (const auto &act : actions) {
++                    if (act.id() == 1) {
++                        actionable->triggerAction(*candidate, 1);
++                        inputContext->updateUserInterface(
++                            UserInterfaceComponent::InputPanel);
++                        break;
++                    }
++                }
              }
              break;
          }
-@@ -825,17 +1050,23 @@ bool InputWindow::hover(int x, int y) {
+@@ -825,17 +1094,23 @@ bool InputWindow::hover(int x, int y) {
  
      bool prevHovered = false;
      bool nextHovered = false;
@@ -590,7 +634,7 @@ index 3f05155..13cbead 100644
                  }
              }
          }
-@@ -847,6 +1078,10 @@ bool InputWindow::hover(int x, int y) {
+@@ -847,6 +1122,10 @@ bool InputWindow::hover(int x, int y) {
      needRepaint = needRepaint || nextHovered_ != nextHovered;
      nextHovered_ = nextHovered;
  
@@ -601,7 +645,7 @@ index 3f05155..13cbead 100644
      needRepaint = needRepaint || oldHighlight != highlight();
      return needRepaint;
  }
-@@ -943,11 +1178,20 @@ void InputWindow::updateYogaLayout() {
+@@ -943,11 +1222,20 @@ void InputWindow::updateYogaLayout() {
          }
  
          YGNodeStyleSetFlexDirection(lowerNode_.get(),
@@ -626,7 +670,7 @@ index 3f05155..13cbead 100644
  
          // Configure individual candidate nodes
          for (size_t i = 0; i < nCandidates_; i++) {
-@@ -1014,14 +1258,21 @@ void InputWindow::updateYogaLayout() {
+@@ -1014,14 +1302,21 @@ void InputWindow::updateYogaLayout() {
          }
      }
      YGNodeStyleSetDisplay(buttonNode_.get(), YGDisplayNone);
@@ -654,18 +698,19 @@ index 3f05155..13cbead 100644
      }
  
 diff --git a/src/ui/classic/inputwindow.h b/src/ui/classic/inputwindow.h
-index 8b5610d..8b34fc8 100644
+index 8b5610d..70f1df6 100644
 --- a/src/ui/classic/inputwindow.h
 +++ b/src/ui/classic/inputwindow.h
-@@ -105,6 +105,7 @@ public:
+@@ -105,6 +105,8 @@ public:
      bool visible() const { return visible_; }
      bool hover(int x, int y);
      void click(int x, int y);
 +    void rightClick(int x, int y);
++    void middleClick(int x, int y);
      void wheel(bool up);
  
  protected:
-@@ -142,6 +143,7 @@ protected:
+@@ -142,6 +144,7 @@ protected:
          MultilineLayout label;
          MultilineLayout text;
          MultilineLayout comment;
@@ -673,7 +718,7 @@ index 8b5610d..8b34fc8 100644
      };
      std::vector<CandidateLayout> candidateLayouts_;
      std::vector<Rect> candidateRegions_;
-@@ -153,8 +155,12 @@ protected:
+@@ -153,8 +156,12 @@ protected:
      bool hasNext_ = false;
      Rect prevRegion_;
      Rect nextRegion_;
@@ -687,16 +732,19 @@ index 8b5610d..8b34fc8 100644
      CandidateLayoutHint layoutHint_ = CandidateLayoutHint::NotSet;
      int hoverIndex_ = -1;
 diff --git a/src/ui/classic/waylandinputwindow.cpp b/src/ui/classic/waylandinputwindow.cpp
-index a832979..193f10b 100644
+index a832979..9bd4a75 100644
 --- a/src/ui/classic/waylandinputwindow.cpp
 +++ b/src/ui/classic/waylandinputwindow.cpp
-@@ -50,6 +50,9 @@ WaylandInputWindow::WaylandInputWindow(WaylandUI *ui)
+@@ -50,6 +50,12 @@ WaylandInputWindow::WaylandInputWindow(WaylandUI *ui)
                                      uint32_t state) {
          if (state == WL_POINTER_BUTTON_STATE_PRESSED && button == BTN_LEFT) {
              click(x, y);
 +        } else if (state == WL_POINTER_BUTTON_STATE_PRESSED &&
 +                   button == BTN_RIGHT) {
 +            rightClick(x, y);
++        } else if (state == WL_POINTER_BUTTON_STATE_PRESSED &&
++                   button == BTN_MIDDLE) {
++            middleClick(x, y);
          }
      });
      window_->hover().connect([this](int x, int y) {

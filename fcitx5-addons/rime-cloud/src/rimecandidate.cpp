@@ -8,7 +8,9 @@
 #include "rimeengine.h"
 #include <cstring>
 #include <fcitx-utils/log.h>
+#include <fcitx-utils/standardpaths.h>
 #include <fcitx/candidatelist.h>
+#include <fstream>
 #include <memory>
 #include <rime_api.h>
 #include <stdexcept>
@@ -193,25 +195,46 @@ std::vector<CandidateAction>
 RimeCandidateList::candidateActions(const CandidateWord & /*candidate*/) const {
     std::vector<CandidateAction> actions;
 #ifndef FCITX_RIME_NO_DELETE_CANDIDATE
-    CandidateAction action;
-    action.setId(0);
-    action.setText(_("Forget word"));
-    actions.push_back(std::move(action));
+    CandidateAction forgetAction;
+    forgetAction.setId(0);
+    forgetAction.setText(_("Forget word"));
+    actions.push_back(std::move(forgetAction));
 #endif
+    CandidateAction pinAction;
+    pinAction.setId(1);
+    pinAction.setText(_("Pin as custom phrase"));
+    actions.push_back(std::move(pinAction));
     return actions;
 }
 
 void RimeCandidateList::triggerAction(const CandidateWord &candidate, int id) {
-    if (id != 0) {
-        return;
-    }
     if (auto state = engine_->state(ic_)) {
-        if (const auto *rimeCandidate =
-                dynamic_cast<const RimeGlobalCandidateWord *>(&candidate)) {
-            rimeCandidate->forget(state);
-        } else if (const auto *rimeCandidate =
-                       dynamic_cast<const RimeCandidateWord *>(&candidate)) {
-            rimeCandidate->forget(state);
+        if (id == 0) {
+            if (const auto *rimeCandidate =
+                    dynamic_cast<const RimeGlobalCandidateWord *>(&candidate)) {
+                rimeCandidate->forget(state);
+            } else if (const auto *rimeCandidate =
+                           dynamic_cast<const RimeCandidateWord *>(
+                               &candidate)) {
+                rimeCandidate->forget(state);
+            }
+        } else if (id == 1) {
+            const std::string word = candidate.text().toString();
+            auto sess = state->session(false);
+            const char *raw = sess ? engine_->api()->get_input(sess) : nullptr;
+            const std::string code = raw ? raw : "";
+            if (!word.empty() && !code.empty()) {
+                auto phrasePath =
+                    StandardPaths::global().userDirectory(
+                        StandardPathsType::PkgData) /
+                    "rime" / "custom_phrase.txt";
+                std::ofstream ofs(phrasePath, std::ios::app);
+                if (ofs.is_open()) {
+                    ofs << "\n" << word << "\t" << code << "\t100\n";
+                    ofs.close();
+                    engine_->triggerDeploy();
+                }
+            }
         }
     }
 }

@@ -8,6 +8,7 @@ use cosmic_ime_common::app_rules::{self, AppRule};
 use cosmic_ime_common::dbus_ime;
 use cosmic_ime_common::git_sync;
 use cosmic_ime_common::phrases::{self, CustomPhrase};
+use cosmic_ime_common::rime_advanced::{self, AdvancedRimeConfig, LearnedWord};
 use cosmic_ime_common::scel::{
     default_rime_dir, import_scel_file, sanitize_dict_id, sync_merged_dict_index,
 };
@@ -21,7 +22,9 @@ const APP_ID: &str = "io.github.cosmic_ime.Settings";
 enum NavPage {
     #[default]
     General,
+    FuzzySpacer,
     Phrases,
+    UserDict,
     CellDicts,
     AppRules,
     SyncHealth,
@@ -37,11 +40,17 @@ enum Message {
     PageSizeDelta(i32),
     SaveGeneral,
     DeployRime,
+    ToggleCnEnSpacer(bool),
+    ToggleFuzzy(&'static str, bool),
+    SaveAdvanced,
     NewPhraseText(String),
     NewPhraseCode(String),
     AddPhrase,
     RemovePhrase(usize),
     SavePhrases,
+    UserDictQueryChanged(String),
+    RefreshUserDict,
+    ForgetLearned(String, String),
     ScelPathChanged(String),
     ScelNameChanged(String),
     ImportScel,
@@ -61,9 +70,12 @@ struct SettingsApp {
     core: Core,
     page: NavPage,
     settings: ImeSettings,
+    advanced: AdvancedRimeConfig,
     phrases: Vec<CustomPhrase>,
     new_phrase_text: String,
     new_phrase_code: String,
+    learned_words: Vec<LearnedWord>,
+    learned_query: String,
     cell_dicts: Vec<String>,
     scel_path: String,
     scel_name: String,
@@ -154,6 +166,99 @@ impl SettingsApp {
                         button::standard("重新部署 Rime").on_press(Message::DeployRime),
                     ),
             )
+            .into()
+    }
+
+    fn view_fuzzy_spacer(&self) -> Element<'_, Message> {
+        let fuzzy_row = |label: &'static str, key: &'static str, val: bool| {
+            Row::new()
+                .spacing(8)
+                .align_y(Alignment::Center)
+                .push(text::body(label).width(Length::Fill))
+                .push(toggler(val).on_toggle(move |v| Message::ToggleFuzzy(key, v)))
+        };
+
+        Column::new()
+            .spacing(12)
+            .push(text::title3("模糊音与中英自动空格"))
+            .push(divider::horizontal::default())
+            .push(
+                Row::new()
+                    .spacing(8)
+                    .align_y(Alignment::Center)
+                    .push(
+                        text::body("中英文之间自动加空格（如：用 Rust 写代码）")
+                            .width(Length::Fill),
+                    )
+                    .push(
+                        toggler(self.advanced.cn_en_spacer)
+                            .on_toggle(Message::ToggleCnEnSpacer),
+                    ),
+            )
+            .push(divider::horizontal::default())
+            .push(text::title4("常用模糊音开关"))
+            .push(fuzzy_row("z ↔ zh", "z_zh", self.advanced.fuzzy_z_zh))
+            .push(fuzzy_row("c ↔ ch", "c_ch", self.advanced.fuzzy_c_ch))
+            .push(fuzzy_row("s ↔ sh", "s_sh", self.advanced.fuzzy_s_sh))
+            .push(fuzzy_row("l ↔ n", "l_n", self.advanced.fuzzy_l_n))
+            .push(fuzzy_row("in ↔ ing", "in_ing", self.advanced.fuzzy_in_ing))
+            .push(fuzzy_row("en ↔ eng", "en_eng", self.advanced.fuzzy_en_eng))
+            .push(fuzzy_row("an ↔ ang", "an_ang", self.advanced.fuzzy_an_ang))
+            .push(button::suggested("保存并重新部署").on_press(Message::SaveAdvanced))
+            .into()
+    }
+
+    fn view_user_dict(&self) -> Element<'_, Message> {
+        let q = self.learned_query.trim().to_lowercase();
+        let mut list = Column::new().spacing(6);
+        let mut shown = 0usize;
+        for item in &self.learned_words {
+            if !q.is_empty()
+                && !item.word.to_lowercase().contains(&q)
+                && !item.pinyin.to_lowercase().contains(&q)
+            {
+                continue;
+            }
+            list = list.push(
+                Row::new()
+                    .spacing(8)
+                    .align_y(Alignment::Center)
+                    .push(text::body(&item.word).width(Length::Fill))
+                    .push(text::caption(format!("{} · {}次", item.pinyin, item.commits)))
+                    .push(button::destructive("忘词").on_press(Message::ForgetLearned(
+                        item.pinyin.clone(),
+                        item.word.clone(),
+                    ))),
+            );
+            shown += 1;
+            if shown >= 80 {
+                break;
+            }
+        }
+        if shown == 0 {
+            list = list.push(text::caption(
+                "暂无记忆词条记录（可点击下方「刷新同步词库」从 Rime 导出最新学习记录）。",
+            ));
+        }
+
+        Column::new()
+            .spacing(12)
+            .push(text::title3("个人记忆词库管理（Rime UserDB）"))
+            .push(divider::horizontal::default())
+            .push(
+                Row::new()
+                    .spacing(8)
+                    .push(
+                        text_input("搜索已学到的词语或拼音...", &self.learned_query)
+                            .on_input(Message::UserDictQueryChanged)
+                            .width(Length::Fill),
+                    )
+                    .push(button::standard("刷新同步词库").on_press(Message::RefreshUserDict)),
+            )
+            .push(text::caption(
+                "提示：打字时在候选框上「鼠标右键」可直接忘词，「鼠标中键」可直接置顶为常用词。",
+            ))
+            .push(scrollable(list).height(Length::Fixed(310.0)))
             .into()
     }
 
@@ -336,9 +441,12 @@ impl cosmic::Application for SettingsApp {
             core,
             page: NavPage::General,
             settings: settings_store::load_settings(),
+            advanced: rime_advanced::load_advanced_config(),
             phrases: phrases::load_phrases(),
             new_phrase_text: String::new(),
             new_phrase_code: String::new(),
+            learned_words: rime_advanced::load_learned_words(false),
+            learned_query: String::new(),
             cell_dicts: Vec::new(),
             scel_path: String::new(),
             scel_name: String::new(),
@@ -378,6 +486,36 @@ impl cosmic::Application for SettingsApp {
                 dbus_ime::deploy();
                 self.banner = "已通知 Fcitx5-Rime 重新部署。".to_string();
             }
+            Message::ToggleCnEnSpacer(v) => self.advanced.cn_en_spacer = v,
+            Message::ToggleFuzzy(k, v) => match k {
+                "z_zh" => self.advanced.fuzzy_z_zh = v,
+                "c_ch" => self.advanced.fuzzy_c_ch = v,
+                "s_sh" => self.advanced.fuzzy_s_sh = v,
+                "l_n" => self.advanced.fuzzy_l_n = v,
+                "in_ing" => self.advanced.fuzzy_in_ing = v,
+                "en_eng" => self.advanced.fuzzy_en_eng = v,
+                "an_ang" => self.advanced.fuzzy_an_ang = v,
+                _ => {}
+            },
+            Message::SaveAdvanced => match rime_advanced::save_advanced_config(&self.advanced) {
+                Ok(_) => {
+                    dbus_ime::deploy();
+                    self.banner = "已保存模糊音与中英空格设置，正在重新部署 Rime！".to_string();
+                }
+                Err(e) => self.banner = format!("保存失败：{}", e),
+            },
+            Message::UserDictQueryChanged(q) => self.learned_query = q,
+            Message::RefreshUserDict => {
+                self.learned_words = rime_advanced::load_learned_words(true);
+                self.banner = format!("已同步并加载 {} 条个人记忆词。", self.learned_words.len());
+            }
+            Message::ForgetLearned(py, w) => match rime_advanced::forget_learned_word(&py, &w) {
+                Ok(_) => {
+                    self.learned_words.retain(|x| !(x.pinyin == py && x.word == w));
+                    self.banner = format!("已忘记词条：{}", w);
+                }
+                Err(e) => self.banner = format!("忘词失败：{}", e),
+            },
             Message::NewPhraseText(s) => self.new_phrase_text = s,
             Message::NewPhraseCode(s) => self.new_phrase_code = s,
             Message::AddPhrase => {
@@ -506,14 +644,18 @@ impl cosmic::Application for SettingsApp {
             .push(text::title4("cosmic-ime 设置"))
             .push(divider::horizontal::default())
             .push(nav_btn("常规与云拼音", NavPage::General))
+            .push(nav_btn("模糊音与空格", NavPage::FuzzySpacer))
             .push(nav_btn("常用词 / 缩写", NavPage::Phrases))
+            .push(nav_btn("记忆词库", NavPage::UserDict))
             .push(nav_btn("细胞词库 (.scel)", NavPage::CellDicts))
             .push(nav_btn("应用自动切换", NavPage::AppRules))
             .push(nav_btn("Git 同步与诊断", NavPage::SyncHealth));
 
         let page_view = match self.page {
             NavPage::General => self.view_general(),
+            NavPage::FuzzySpacer => self.view_fuzzy_spacer(),
             NavPage::Phrases => self.view_phrases(),
+            NavPage::UserDict => self.view_user_dict(),
             NavPage::CellDicts => self.view_cell_dicts(),
             NavPage::AppRules => self.view_app_rules(),
             NavPage::SyncHealth => self.view_sync_health(),

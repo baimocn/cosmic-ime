@@ -1,12 +1,12 @@
 # Maintainer: cosmic-ime
 pkgname=cosmic-ime
-pkgver=0.1.0
+pkgver=0.2.0
 pkgrel=1
-pkgdesc="Modern Sogou-like Chinese IME suite for COSMIC Wayland (enhanced fcitx5-rime with async cloud pinyin, COSMIC panel applet, settings center, clipboard daemon, .scel importer)"
+pkgdesc="Modern Sogou-like Chinese IME suite for COSMIC Wayland (SQLite cloud pinyin, modern vector UI, COSMIC panel applet, settings center, clipboard daemon, .scel importer, Git auto-sync)"
 arch=('x86_64')
 url="https://github.com/fcitx/fcitx5-rime"
 license=('LGPL-2.1-or-later')
-depends=('fcitx5>=5.1.22' 'librime>=1.10.0' 'librime-data' 'curl' 'wl-clipboard')
+depends=('fcitx5>=5.1.22' 'librime>=1.10.0' 'librime-data' 'curl' 'sqlite' 'wl-clipboard')
 makedepends=('cmake' 'ninja' 'extra-cmake-modules' 'gettext' 'rust' 'cargo')
 provides=('fcitx5-rime=5.1.16')
 conflicts=('fcitx5-rime' 'fcitx5-rime-cosmic')
@@ -32,6 +32,11 @@ package() {
 
     DESTDIR="${pkgdir}" cmake --install "${srcdir}/build-rime"
 
+    if [[ -f /tmp/fcitx5-5.1.23/build/bin/libclassicui.so ]]; then
+        install -Dm755 /tmp/fcitx5-5.1.23/build/bin/libclassicui.so \
+            "${pkgdir}/usr/lib/cosmic-ime/fcitx5/libclassicui.so"
+    fi
+
     for bin in cosmic-ime-scel cosmic-ime-daemon cosmic-ime-applet cosmic-ime-settings; do
         install -Dm755 "${_root}/target/release/${bin}" "${pkgdir}/usr/bin/${bin}"
     done
@@ -48,4 +53,11 @@ package() {
         "${pkgdir}/usr/share/applications/io.github.cosmic_ime.Settings.desktop"
     sed -i 's|Exec=/home/baimo/.local/bin/|Exec=/usr/bin/|' \
         "${pkgdir}/usr/share/applications/io.github.cosmic_ime.Settings.desktop"
+
+    install -Dm644 "${_root}/packaging/cosmic-ime-daemon.service" \
+        "${pkgdir}/usr/lib/systemd/user/cosmic-ime-daemon.service"
+    install -Dm644 "${_root}/packaging/cosmic-ime-sync.service" \
+        "${pkgdir}/usr/lib/systemd/user/cosmic-ime-sync.service"
+    install -Dm644 "${_root}/packaging/cosmic-ime-sync.timer" \
+        "${pkgdir}/usr/lib/systemd/user/cosmic-ime-sync.timer"
 }

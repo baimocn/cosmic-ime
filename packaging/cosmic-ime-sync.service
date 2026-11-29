@@ -1,0 +1,6 @@
+[Unit]
+Description=cosmic-ime Daily Git Snapshot & Sync
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/cosmic-ime-scel sync-git
