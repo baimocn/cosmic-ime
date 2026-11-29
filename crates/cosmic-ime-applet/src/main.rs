@@ -160,9 +160,9 @@ impl ImeApplet {
             .spacing(6)
             .push(tab_btn("表情符号", ToolboxTab::Symbols))
             .push(tab_btn("剪贴板", ToolboxTab::Clipboard))
-            .push(tab_btn("常用短语", ToolboxTab::Phrases));
+            .push(tab_btn("常用词", ToolboxTab::Phrases));
 
-        let search_box = text_input("搜索表情、剪贴板或短语...", &self.search)
+        let search_box = text_input("搜索表情、剪贴板或常用词...", &self.search)
             .on_input(Message::SearchChanged);
 
         let query = self.search.trim().to_lowercase();

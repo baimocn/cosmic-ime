@@ -161,12 +161,12 @@ impl SettingsApp {
         let add_row = Row::new()
             .spacing(8)
             .push(
-                text_input("短语内容（如邮箱、常用回复）", &self.new_phrase_text)
+                text_input("常用词或内容（如 傅铭胜、邮箱、地址）", &self.new_phrase_text)
                     .on_input(Message::NewPhraseText)
                     .width(Length::FillPortion(3)),
             )
             .push(
-                text_input("编码（如 yx）", &self.new_phrase_code)
+                text_input("触发缩写（如 fms、yx）", &self.new_phrase_code)
                     .on_input(Message::NewPhraseCode)
                     .width(Length::FillPortion(1)),
             )
@@ -186,7 +186,7 @@ impl SettingsApp {
 
         Column::new()
             .spacing(12)
-            .push(text::title3("常用短语管理（custom_phrase.txt）"))
+            .push(text::title3("常用词 / 缩写设置（打字输入缩写直接出词）"))
             .push(divider::horizontal::default())
             .push(add_row)
             .push(scrollable(list).height(Length::Fixed(320.0)))
@@ -389,7 +389,7 @@ impl cosmic::Application for SettingsApp {
                         CustomPhrase {
                             text: t,
                             code: c,
-                            weight: Some(10),
+                            weight: Some(100),
                         },
                     );
                     self.new_phrase_text.clear();
@@ -506,7 +506,7 @@ impl cosmic::Application for SettingsApp {
             .push(text::title4("cosmic-ime 设置"))
             .push(divider::horizontal::default())
             .push(nav_btn("常规与云拼音", NavPage::General))
-            .push(nav_btn("常用短语", NavPage::Phrases))
+            .push(nav_btn("常用词 / 缩写", NavPage::Phrases))
             .push(nav_btn("细胞词库 (.scel)", NavPage::CellDicts))
             .push(nav_btn("应用自动切换", NavPage::AppRules))
             .push(nav_btn("Git 同步与诊断", NavPage::SyncHealth));
