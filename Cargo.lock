@@ -981,6 +981,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "cosmic-ime-settings"
+version = "0.1.0"
+dependencies = [
+ "cosmic-ime-common",
+ "libcosmic",
+]
+
+[[package]]
 name = "cosmic-launch"
 version = "0.1.0"
 source = "git+https://github.com/pop-os/libcosmic#009fb9d4138f25615122c4ccc42d025472da9cdd"

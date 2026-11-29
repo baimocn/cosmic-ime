@@ -428,13 +428,11 @@ impl cosmic::Application for ImeApplet {
             "中"
         };
 
-        let btn = button::custom(
-            container(text::body(label_text))
-                .padding([2, 6])
-                .align_y(Alignment::Center),
-        )
-        .class(cosmic::theme::Button::AppletIcon)
-        .on_press_with_rectangle(move |offset, bounds| {
+        let btn = self
+            .core
+            .applet
+            .button_from_element(text::body(label_text), true)
+            .on_press_with_rectangle(move |offset, bounds| {
             if let Some(id) = have_popup {
                 Message::Surface(destroy_popup(id))
             } else {
@@ -475,13 +473,16 @@ impl cosmic::Application for ImeApplet {
             "cosmic-ime · 简体中文"
         };
 
-        Element::from(self.core.applet.applet_tooltip::<Message>(
-            btn,
-            tooltip,
-            self.popup.is_some(),
-            Message::Surface,
-            None,
-        ))
+        self.core
+            .applet
+            .autosize_window(self.core.applet.applet_tooltip::<Message>(
+                btn,
+                tooltip,
+                self.popup.is_some(),
+                Message::Surface,
+                None,
+            ))
+            .into()
     }
 
     fn view_window(&self, _id: Id) -> Element<'_, Message> {

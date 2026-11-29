@@ -1,15 +1,15 @@
 # Maintainer: cosmic-ime
-pkgname=fcitx5-rime-cosmic
-pkgver=5.1.16.r1
+pkgname=cosmic-ime
+pkgver=0.1.0
 pkgrel=1
-pkgdesc="Enhanced Fcitx5 Rime addon with async cloud pinyin, extended D-Bus API, and Sogou .scel cell dict importer"
+pkgdesc="Modern Sogou-like Chinese IME suite for COSMIC Wayland (enhanced fcitx5-rime with async cloud pinyin, COSMIC panel applet, settings center, clipboard daemon, .scel importer)"
 arch=('x86_64')
 url="https://github.com/fcitx/fcitx5-rime"
 license=('LGPL-2.1-or-later')
-depends=('fcitx5>=5.1.22' 'librime>=1.10.0' 'librime-data' 'curl')
+depends=('fcitx5>=5.1.22' 'librime>=1.10.0' 'librime-data' 'curl' 'wl-clipboard')
 makedepends=('cmake' 'ninja' 'extra-cmake-modules' 'gettext' 'rust' 'cargo')
 provides=('fcitx5-rime=5.1.16')
-conflicts=('fcitx5-rime')
+conflicts=('fcitx5-rime' 'fcitx5-rime-cosmic')
 
 build() {
     local _root="${startdir}/.."
@@ -20,13 +20,32 @@ build() {
         -DCMAKE_BUILD_TYPE=Release
     cmake --build "${srcdir}/build-rime"
 
-    cargo build --release --manifest-path "${_root}/Cargo.toml" --bin cosmic-ime-scel
+    cargo build --release --manifest-path "${_root}/Cargo.toml" \
+        --bin cosmic-ime-scel \
+        --bin cosmic-ime-daemon \
+        --bin cosmic-ime-applet \
+        --bin cosmic-ime-settings
 }
 
 package() {
     local _root="${startdir}/.."
 
     DESTDIR="${pkgdir}" cmake --install "${srcdir}/build-rime"
-    install -Dm755 "${_root}/target/release/cosmic-ime-scel" \
-        "${pkgdir}/usr/bin/cosmic-ime-scel"
+
+    for bin in cosmic-ime-scel cosmic-ime-daemon cosmic-ime-applet cosmic-ime-settings; do
+        install -Dm755 "${_root}/target/release/${bin}" "${pkgdir}/usr/bin/${bin}"
+    done
+
+    install -dm755 "${pkgdir}/usr/share/fcitx5/themes"
+    cp -a "${_root}/fcitx5-addons/modern-ui/themes/." "${pkgdir}/usr/share/fcitx5/themes/"
+
+    install -Dm644 "${_root}/packaging/io.github.cosmic_ime.Applet.desktop" \
+        "${pkgdir}/usr/share/applications/io.github.cosmic_ime.Applet.desktop"
+    sed -i 's|Exec=/home/baimo/.local/bin/|Exec=/usr/bin/|' \
+        "${pkgdir}/usr/share/applications/io.github.cosmic_ime.Applet.desktop"
+
+    install -Dm644 "${_root}/packaging/io.github.cosmic_ime.Settings.desktop" \
+        "${pkgdir}/usr/share/applications/io.github.cosmic_ime.Settings.desktop"
+    sed -i 's|Exec=/home/baimo/.local/bin/|Exec=/usr/bin/|' \
+        "${pkgdir}/usr/share/applications/io.github.cosmic_ime.Settings.desktop"
 }
