@@ -1,0 +1,32 @@
+# Maintainer: cosmic-ime
+pkgname=fcitx5-rime-cosmic
+pkgver=5.1.16.r1
+pkgrel=1
+pkgdesc="Enhanced Fcitx5 Rime addon with async cloud pinyin, extended D-Bus API, and Sogou .scel cell dict importer"
+arch=('x86_64')
+url="https://github.com/fcitx/fcitx5-rime"
+license=('LGPL-2.1-or-later')
+depends=('fcitx5>=5.1.22' 'librime>=1.10.0' 'librime-data' 'curl')
+makedepends=('cmake' 'ninja' 'extra-cmake-modules' 'gettext' 'rust' 'cargo')
+provides=('fcitx5-rime=5.1.16')
+conflicts=('fcitx5-rime')
+
+build() {
+    local _root="${startdir}/.."
+
+    cmake -S "${_root}/fcitx5-addons/rime-cloud" -B "${srcdir}/build-rime" \
+        -G Ninja \
+        -DCMAKE_INSTALL_PREFIX=/usr \
+        -DCMAKE_BUILD_TYPE=Release
+    cmake --build "${srcdir}/build-rime"
+
+    cargo build --release --manifest-path "${_root}/Cargo.toml" --bin cosmic-ime-scel
+}
+
+package() {
+    local _root="${startdir}/.."
+
+    DESTDIR="${pkgdir}" cmake --install "${srcdir}/build-rime"
+    install -Dm755 "${_root}/target/release/cosmic-ime-scel" \
+        "${pkgdir}/usr/bin/cosmic-ime-scel"
+}

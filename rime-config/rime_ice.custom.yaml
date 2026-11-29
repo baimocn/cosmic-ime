@@ -1,0 +1,18 @@
+# cosmic-ime 雾凇拼音增强补丁：接入万象中文 N-gram 语法模型 + 细胞词库挂载
+patch:
+  # 1. 启用万象中文 N-gram 语法模型 (librime-octagram)
+  grammar:
+    language: wanxiang-lts-zh-hans
+    collocation_max_length: 5
+    collocation_min_length: 2
+    collocation_penalty: -12
+    non_collocation_penalty: -12
+    weak_collocation_penalty: -24
+    rear_penalty: -18
+
+  # 2. 启用上下文语言模型与长句多候选 (librime >= 1.17.0)
+  translator/dictionary: cosmic_merged
+  translator/contextual_suggestions: true
+  translator/max_homophones: 7
+  translator/max_homographs: 7
+  translator/max_sentences: 2

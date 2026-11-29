@@ -1,0 +1,7 @@
+[package]
+name = "cosmic-ime-common"
+version = "0.1.0"
+edition = "2021"
+description = "Shared library and CLI tools for cosmic-ime (Sogou .scel parser, Rime config manager)"
+
+[dependencies]
