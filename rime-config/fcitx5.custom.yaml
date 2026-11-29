@@ -1,0 +1,26 @@
+# cosmic-ime 程序员向按应用自动切换中英文规则
+# 终端与代码编辑器默认英文，聊天与文档软件默认中文
+patch:
+  app_options:
+    cosmic-term:
+      ascii_mode: true
+    alacritty:
+      ascii_mode: true
+    kitty:
+      ascii_mode: true
+    wezterm:
+      ascii_mode: true
+    foot:
+      ascii_mode: true
+    code:
+      ascii_mode: true
+    antigravity:
+      ascii_mode: true
+    zed:
+      ascii_mode: true
+    wechat:
+      ascii_mode: false
+    qq:
+      ascii_mode: false
+    bytedance-feishu:
+      ascii_mode: false
