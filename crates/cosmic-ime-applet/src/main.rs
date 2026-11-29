@@ -409,7 +409,12 @@ impl cosmic::Application for ImeApplet {
                 self.toast = "已触发词库同步".to_string();
             }
             Message::OpenSettings => {
-                let _ = Command::new("cosmic-ime-settings").spawn();
+                let settings_bin = std::env::current_exe()
+                    .ok()
+                    .and_then(|p| p.parent().map(|dir| dir.join("cosmic-ime-settings")))
+                    .filter(|p| p.exists())
+                    .unwrap_or_else(|| std::path::PathBuf::from("cosmic-ime-settings"));
+                let _ = Command::new(settings_bin).spawn();
                 if let Some(id) = self.popup.take() {
                     return cosmic::task::message(cosmic::Action::Surface(destroy_popup(id)));
                 }
