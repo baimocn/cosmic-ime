@@ -5,5 +5,10 @@ name: cosmic_merged
 version: "1.0"
 sort: by_weight
 import_tables:
+  - cn_dicts/8105
+  - cn_dicts/base
+  - cn_dicts/ext
+  - cn_dicts/tencent
+  - cn_dicts/others
   - rime_ice
 ...

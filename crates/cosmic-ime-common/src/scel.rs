@@ -236,6 +236,11 @@ pub fn sync_merged_dict_index(rime_dir: &Path) -> io::Result<Vec<String>> {
          version: \"1.0\"\n\
          sort: by_weight\n\
          import_tables:\n\
+         \x20\x20- cn_dicts/8105\n\
+         \x20\x20- cn_dicts/base\n\
+         \x20\x20- cn_dicts/ext\n\
+         \x20\x20- cn_dicts/tencent\n\
+         \x20\x20- cn_dicts/others\n\
          \x20\x20- rime_ice\n",
     );
     for t in &tables {
