@@ -228,8 +228,13 @@ void RimeState::keyEvent(KeyEvent &event) {
 
     // When a cloud candidate is injected into slot 2 on page 0, intercept
     // number keys 2..9 so they select the exact displayed candidate.
+    // Note: mask only active modifiers (ignore NumLock/CapsLock/ScrollLock).
+    const auto activeMods =
+        event.rawKey().states() &
+        KeyStates{KeyState::Ctrl, KeyState::Mod1, KeyState::Super,
+                  KeyState::Shift};
     if (!event.isRelease() && !activeCloudCandidate_.empty() &&
-        event.rawKey().states() == KeyStates()) {
+        activeMods == KeyStates()) {
         const auto sym = event.rawKey().sym();
         if (sym >= FcitxKey_2 && sym <= FcitxKey_9) {
             const int displayIdx = static_cast<int>(sym - FcitxKey_1);
