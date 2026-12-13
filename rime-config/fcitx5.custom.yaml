@@ -14,13 +14,29 @@ patch:
       ascii_mode: true
     code:
       ascii_mode: true
+    Code:
+      ascii_mode: true
     antigravity:
+      ascii_mode: true
+    qoder:
+      ascii_mode: true
+    zcode:
+      ascii_mode: true
+    ZCode:
       ascii_mode: true
     zed:
       ascii_mode: true
     wechat:
       ascii_mode: false
+    WeChatAppEx:
+      ascii_mode: false
     qq:
       ascii_mode: false
+    QQ:
+      ascii_mode: false
     bytedance-feishu:
+      ascii_mode: false
+    Bytedance-feishu:
+      ascii_mode: false
+    bytedance-feishu-stable:
       ascii_mode: false

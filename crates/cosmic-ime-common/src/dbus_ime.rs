@@ -200,6 +200,53 @@ pub fn deploy() -> bool {
         .unwrap_or(false)
 }
 
+pub fn reload_addon_config(addon: &str) -> bool {
+    Command::new("busctl")
+        .args([
+            "--user",
+            "call",
+            "org.fcitx.Fcitx5",
+            "/controller",
+            "org.fcitx.Fcitx.Controller1",
+            "ReloadAddonConfig",
+            "s",
+            addon,
+        ])
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+}
+
+pub fn reload_global_config() -> bool {
+    Command::new("busctl")
+        .args([
+            "--user",
+            "call",
+            "org.fcitx.Fcitx5",
+            "/controller",
+            "org.fcitx.Fcitx.Controller1",
+            "ReloadConfig",
+        ])
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+}
+
+pub fn activate_im() -> bool {
+    Command::new("busctl")
+        .args([
+            "--user",
+            "call",
+            "org.fcitx.Fcitx5",
+            "/controller",
+            "org.fcitx.Fcitx.Controller1",
+            "Activate",
+        ])
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+}
+
 pub fn sync() -> bool {
     Command::new("busctl")
         .args([

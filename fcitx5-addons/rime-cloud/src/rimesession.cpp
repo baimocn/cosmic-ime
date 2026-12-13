@@ -7,6 +7,7 @@
 #include "rimesession.h"
 #include "rimeengine.h"
 #include <cassert>
+#include <cstring>
 #include <fcitx-utils/charutils.h>
 #include <fcitx-utils/log.h>
 #include <fcitx-utils/macros.h>
@@ -39,7 +40,27 @@ RimeSessionHolder::RimeSessionHolder(RimeSessionPool *pool,
     }
 
     const auto &appOptions = pool_->engine()->appOptions();
-    if (auto iter = appOptions.find(program); iter != appOptions.end()) {
+    auto iter = appOptions.find(program);
+    if (iter == appOptions.end()) {
+        std::string lower = program;
+        for (char &ch : lower) {
+            ch = charutils::tolower(ch);
+        }
+        iter = appOptions.find(lower);
+        if (iter == appOptions.end()) {
+            for (const char *suffix : {"-stable", "-bin", ".bin"}) {
+                if (lower.ends_with(suffix)) {
+                    auto trimmed =
+                        lower.substr(0, lower.size() - std::strlen(suffix));
+                    iter = appOptions.find(trimmed);
+                    if (iter != appOptions.end()) {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    if (iter != appOptions.end()) {
         RIME_DEBUG() << "Apply app options to " << program << ": "
                      << iter->second;
         for (const auto &[key, value] : iter->second) {

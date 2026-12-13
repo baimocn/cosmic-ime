@@ -29,10 +29,13 @@ RimeState *RimeService::currentState() {
 }
 
 void RimeService::setAsciiMode(bool ascii) {
+    auto *ic = engine_->instance()->mostRecentInputContext();
+    if (!ascii && ic && engine_->instance()->inputMethod(ic) != "rime") {
+        engine_->instance()->setCurrentInputMethod(ic, "rime", false);
+    }
     if (auto *state = currentState()) {
         state->setLatinMode(ascii);
-        if (auto *ic = engine_->instance()->mostRecentInputContext();
-            ic && ic->hasFocus()) {
+        if (ic && ic->hasFocus()) {
             engine_->instance()->showInputMethodInformation(ic);
         }
     }
@@ -132,6 +135,10 @@ std::string RimeService::getDetailedStatus() {
             schemaName = status.schema_name ? status.schema_name : "";
         });
     }
+    if (auto *ic = engine_->instance()->mostRecentInputContext();
+        ic && engine_->instance()->inputMethod(ic) != "rime") {
+        asciiMode = true;
+    }
 
     const bool cloudEnabled = engine_->isCloudPinyinEnabled();
     const char *provider =
@@ -157,10 +164,14 @@ bool RimeService::getOption(const std::string &name) {
 }
 
 void RimeService::setOption(const std::string &name, bool value) {
+    auto *ic = engine_->instance()->mostRecentInputContext();
+    if (name == "ascii_mode" && !value && ic &&
+        engine_->instance()->inputMethod(ic) != "rime") {
+        engine_->instance()->setCurrentInputMethod(ic, "rime", false);
+    }
     if (auto *state = currentState()) {
         state->setOption(name, value);
-        if (auto *ic = engine_->instance()->mostRecentInputContext();
-            ic && ic->hasFocus()) {
+        if (ic && ic->hasFocus()) {
             engine_->instance()->showInputMethodInformation(ic);
             ic->updateUserInterface(UserInterfaceComponent::StatusArea);
         }

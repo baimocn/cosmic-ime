@@ -193,9 +193,12 @@ pub fn save_settings(s: &ImeSettings) -> io::Result<()> {
     }
     fs::write(&sync_path, format!("GitRemoteUrl={}\n", s.git_remote_url.trim()))?;
 
-    // Live-apply cloud toggle + reload fcitx5 config
+    // Live-apply addon configs via D-Bus ReloadAddonConfig instead of `fcitx5-remote -r`
+    // (`fcitx5-remote -r` triggers Save-on-exit in fcitx5, overwriting newly written conf files!)
+    dbus_ime::reload_addon_config("classicui");
+    dbus_ime::reload_addon_config("rime");
     dbus_ime::set_cloud_pinyin(s.cloud_enabled);
-    let _ = Command::new("fcitx5-remote").arg("-r").status();
+    dbus_ime::deploy();
     Ok(())
 }
 

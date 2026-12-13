@@ -266,7 +266,7 @@ impl SettingsApp {
         let add_row = Row::new()
             .spacing(8)
             .push(
-                text_input("常用词或内容（如 傅铭胜、邮箱、地址）", &self.new_phrase_text)
+                text_input("常用词或内容（如 常用短语、邮箱、地址）", &self.new_phrase_text)
                     .on_input(Message::NewPhraseText)
                     .width(Length::FillPortion(3)),
             )
@@ -303,7 +303,7 @@ impl SettingsApp {
         let import_row = Column::new()
             .spacing(8)
             .push(
-                text_input("搜狗 .scel 词库文件路径（如 /home/baimo/下载/计算机词汇.scel）", &self.scel_path)
+                text_input("搜狗 .scel 词库文件路径（如 ~/Downloads/计算机词汇.scel）", &self.scel_path)
                     .on_input(Message::ScelPathChanged),
             )
             .push(
