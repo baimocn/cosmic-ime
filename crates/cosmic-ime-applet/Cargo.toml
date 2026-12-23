@@ -1,0 +1,13 @@
+[package]
+name = "cosmic-ime-applet"
+version = "0.1.0"
+edition = "2021"
+description = "Native COSMIC Panel Applet for cosmic-ime"
+
+[dependencies]
+cosmic-ime-common = { path = "../cosmic-ime-common" }
+
+[dependencies.libcosmic]
+git = "https://github.com/pop-os/libcosmic"
+default-features = false
+features = ["applet", "tokio"]

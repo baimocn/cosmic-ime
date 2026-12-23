@@ -1,0 +1,9 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/cosmic-ime-common",
+    "crates/cosmic-ime-daemon",
+    "crates/cosmic-ime-applet",
+    "crates/cosmic-ime-settings",
+    "crates/cosmic-touchpad-applet",
+]

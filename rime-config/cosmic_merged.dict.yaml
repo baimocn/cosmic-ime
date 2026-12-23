@@ -1,0 +1,14 @@
+# cosmic-ime 合并主词库（自动包含雾凇全量词库 + 导入的搜狗 .scel 细胞词库）
+# 此文件由 cosmic-ime-scel 工具自动维护 import_tables 列表
+---
+name: cosmic_merged
+version: "1.0"
+sort: by_weight
+import_tables:
+  - cn_dicts/8105
+  - cn_dicts/base
+  - cn_dicts/ext
+  - cn_dicts/tencent
+  - cn_dicts/others
+  - rime_ice
+...

@@ -1,0 +1,16 @@
+[Desktop Entry]
+Name=Cosmic IME
+Name[zh_CN]=中文输入法
+Comment=COSMIC native Chinese input method panel applet
+Exec=cosmic-ime-applet
+Terminal=false
+Type=Application
+StartupNotify=true
+NoDisplay=true
+Icon=input-keyboard-symbolic
+Categories=COSMIC;
+X-CosmicApplet=true
+X-CosmicShrinkable=true
+X-CosmicHoverPopup=Auto
+X-HostWaylandDisplay=true
+X-OverflowPriority=10

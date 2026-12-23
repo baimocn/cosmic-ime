@@ -1,0 +1,59 @@
+# Maintainer: cosmic-ime
+pkgname=cosmic-ime
+pkgver=0.2.0
+pkgrel=1
+pkgdesc="Modern Sogou-like Chinese IME suite for COSMIC Wayland (SQLite cloud pinyin, modern vector UI, COSMIC panel applet, settings center, clipboard daemon, .scel importer, Git auto-sync)"
+arch=('x86_64')
+url="https://github.com/fcitx/fcitx5-rime"
+license=('LGPL-2.1-or-later')
+depends=('fcitx5>=5.1.22' 'librime>=1.10.0' 'librime-data' 'curl' 'sqlite' 'wl-clipboard')
+makedepends=('cmake' 'ninja' 'extra-cmake-modules' 'gettext' 'rust' 'cargo')
+provides=('fcitx5-rime=5.1.16')
+conflicts=('fcitx5-rime' 'fcitx5-rime-cosmic')
+
+build() {
+    local _root="${startdir}/.."
+
+    cmake -S "${_root}/fcitx5-addons/rime-cloud" -B "${srcdir}/build-rime" \
+        -G Ninja \
+        -DCMAKE_INSTALL_PREFIX=/usr \
+        -DCMAKE_BUILD_TYPE=Release
+    cmake --build "${srcdir}/build-rime"
+
+    cargo build --release --manifest-path "${_root}/Cargo.toml" \
+        --bin cosmic-ime-scel \
+        --bin cosmic-ime-daemon \
+        --bin cosmic-ime-applet \
+        --bin cosmic-ime-settings
+}
+
+package() {
+    local _root="${startdir}/.."
+
+    DESTDIR="${pkgdir}" cmake --install "${srcdir}/build-rime"
+
+    if [[ -f /tmp/fcitx5-5.1.23/build/bin/libclassicui.so ]]; then
+        install -Dm755 /tmp/fcitx5-5.1.23/build/bin/libclassicui.so \
+            "${pkgdir}/usr/lib/cosmic-ime/fcitx5/libclassicui.so"
+    fi
+
+    for bin in cosmic-ime-scel cosmic-ime-daemon cosmic-ime-applet cosmic-ime-settings; do
+        install -Dm755 "${_root}/target/release/${bin}" "${pkgdir}/usr/bin/${bin}"
+    done
+
+    install -dm755 "${pkgdir}/usr/share/fcitx5/themes"
+    cp -a "${_root}/fcitx5-addons/modern-ui/themes/." "${pkgdir}/usr/share/fcitx5/themes/"
+
+    install -Dm644 "${_root}/packaging/io.github.cosmic_ime.Applet.desktop" \
+        "${pkgdir}/usr/share/applications/io.github.cosmic_ime.Applet.desktop"
+
+    install -Dm644 "${_root}/packaging/io.github.cosmic_ime.Settings.desktop" \
+        "${pkgdir}/usr/share/applications/io.github.cosmic_ime.Settings.desktop"
+
+    install -Dm644 "${_root}/packaging/cosmic-ime-daemon.service" \
+        "${pkgdir}/usr/lib/systemd/user/cosmic-ime-daemon.service"
+    install -Dm644 "${_root}/packaging/cosmic-ime-sync.service" \
+        "${pkgdir}/usr/lib/systemd/user/cosmic-ime-sync.service"
+    install -Dm644 "${_root}/packaging/cosmic-ime-sync.timer" \
+        "${pkgdir}/usr/lib/systemd/user/cosmic-ime-sync.timer"
+}

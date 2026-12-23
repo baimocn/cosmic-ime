@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Cosmic IME Settings
+Name[zh_CN]=输入法设置中心
+Comment=Configure cosmic-ime cloud pinyin, phrases, .scel dicts, app rules and Git sync
+Exec=cosmic-ime-settings
+Terminal=false
+Type=Application
+Icon=preferences-desktop-locale
+Categories=Settings;COSMIC;
+Keywords=IME;Input;Pinyin;Rime;输入法;设置;

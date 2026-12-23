@@ -1,0 +1,8 @@
+[package]
+name = "cosmic-ime-daemon"
+version = "0.1.0"
+edition = "2021"
+description = "Background clipboard history watcher for cosmic-ime"
+
+[dependencies]
+cosmic-ime-common = { path = "../cosmic-ime-common" }
